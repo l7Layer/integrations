@@ -413,7 +413,21 @@
               continue;
             }
 
-            const top = `${((nowMinutes - startHour * 60) / ((endHour - startHour) * 60)) * 100}%`;
+            const rules = Array.from(grid.querySelectorAll(".pp-cal-hour-rule"));
+            const firstRule = rules[0];
+            const lastRule = rules[rules.length - 1];
+            if (!firstRule || !lastRule) {
+              existingMarker?.remove();
+              continue;
+            }
+
+            const firstTop = Number.parseFloat(firstRule.style.top);
+            const lastTop = Number.parseFloat(lastRule.style.top);
+            if (!Number.isFinite(firstTop) || !Number.isFinite(lastTop) || lastTop <= firstTop) {
+              existingMarker?.remove();
+              continue;
+            }
+            const top = `${firstTop + ((nowMinutes - startHour * 60) / 60) * ((lastTop - firstTop) / (endHour - startHour))}%`;
             const marker = existingMarker || document.createElement("div");
             if (!existingMarker) {
               marker.className = "pp-cal-week-now";
@@ -424,34 +438,18 @@
           }
         }
 
-        function formatRangeTitle(range, locale) {
-          const [startYear, startMonth, startDay] = range.startKey
-            .split("-")
-            .map(Number);
-          const [endYear, endMonth, endDay] = range.endKey
-            .split("-")
-            .map(Number);
-          const inclusiveEnd = new Date(
-            Date.UTC(endYear, endMonth - 1, endDay - 1),
-          );
-          const lastYear = inclusiveEnd.getUTCFullYear();
-          const lastMonth = inclusiveEnd.getUTCMonth() + 1;
-          const lastDay = inclusiveEnd.getUTCDate();
-          const monthName = (year, month) =>
-            new Intl.DateTimeFormat(locale, {
-              month: "long",
-              timeZone: "UTC",
-            }).format(new Date(Date.UTC(year, month - 1, 1)));
-          const firstMonthName = monthName(startYear, startMonth);
-          const lastMonthName = monthName(lastYear, lastMonth);
-
-          if (startYear === lastYear && startMonth === lastMonth) {
-            return `${startDay} – ${lastDay} ${lastMonthName}`;
-          }
-          if (startYear === lastYear) {
-            return `${startDay} ${firstMonthName} – ${lastDay} ${lastMonthName}`;
-          }
-          return `${startDay} ${firstMonthName} ${startYear} – ${lastDay} ${lastMonthName} ${lastYear}`;
+        function formatRangeTitle(range, timeZone) {
+          const parts = getZonedDateParts(new Date(), timeZone);
+          const date = new Date(Date.UTC(
+            Number(parts.year),
+            Number(parts.month) - 1,
+            Number(parts.day),
+          ));
+          const weekday = date.getUTCDay() || 7;
+          date.setUTCDate(date.getUTCDate() + 4 - weekday);
+          const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+          const week = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+          return `KW ${String(week).padStart(2, "0")}`;
         }
 
         const app = document.querySelector("#app");
@@ -459,7 +457,7 @@
           const heading = app.querySelector(".pp-cal-range-title");
           if (!heading || !calendarRange) return;
 
-          const title = formatRangeTitle(calendarRange, calendarLocale);
+          const title = formatRangeTitle(calendarRange, calendarTimeZone);
           if (heading.textContent !== title) {
             heading.textContent = title;
           }
