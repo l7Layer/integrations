@@ -166,9 +166,7 @@ async function getConnectionStatus(env, paperId) {
     queueCount: queue.length,
     queueCapacity: 4,
     lastDeliveryAt: lastDelivery?.deliveredAt || null,
-    lastDeliveryError: typeof lastDeliveryError?.message === "string"
-      ? lastDeliveryError.message.slice(0, 240)
-      : null
+    lastDeliveryFailed: Boolean(lastDeliveryError?.message)
   };
 }
 async function exchangeGrant(grant, env) {
