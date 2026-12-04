@@ -94,8 +94,8 @@ button:disabled{opacity:.5;cursor:default}
   const capacity=Number.isFinite(data.queueCapacity)?data.queueCapacity:4;
   queueCount.textContent=count+" / "+capacity;
   lastDelivery.textContent=formatDate(data.lastDeliveryAt);
-  if(data.lastDeliveryError){
-   deliveryError.textContent="Last delivery problem: "+data.lastDeliveryError;
+  if(data.lastDeliveryFailed){
+   deliveryError.textContent="The latest delivery attempt failed. The system will try again during the next delivery window.";
    deliveryError.hidden=false;
   }else{
    deliveryError.textContent="";
