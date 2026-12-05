@@ -260,7 +260,45 @@ export default {
       if (!equalSecret(bearer(request), env.UPLOAD_SECRET)) return json({ error: "Unauthorized" }, 401);
       const queue = await queueRead(env);
       const lastDelivery = await env.NAS_PHOTOS_KV.get("lastDelivery", "json");
-      return json({ count: queue.length, capacity: 4, queued: queue.map(item => ({ filename: item.filename, queuedAt: item.queuedAt })), lastDelivery });
+      return json({
+        count: queue.length,
+        capacity: 4,
+        queued: queue.map(item => ({
+          id: item.id,
+          filename: item.filename,
+          queuedAt: item.queuedAt
+        })),
+        lastDelivery
+      });
+    }
+
+    if (request.method === "GET" && path === "/api/cache-preview") {
+      if (!equalSecret(bearer(request), env.UPLOAD_SECRET)) return json({ error: "Unauthorized" }, 401);
+      const id = url.searchParams.get("id") || "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid photo ID" }, 400);
+
+      const queue = await queueRead(env);
+      const item = queue.find(entry => entry && entry.id === id && typeof entry.key === "string");
+      if (!item) return json({ error: "Photo is no longer in the active queue" }, 404);
+
+      const object = await env.NAS_PHOTOS_R2.get(item.key);
+      if (!object) return json({ error: "Queued photo object was not found" }, 404);
+
+      const filename = String(item.filename || "photo.jpg")
+        .replace(/[^a-zA-Z0-9._-]/g, "_")
+        .slice(0, 120);
+      const extension = filename.toLowerCase().split(".").pop();
+      const fallbackType = extension === "png" ? "image/png"
+        : extension === "webp" ? "image/webp" : "image/jpeg";
+      return new Response(object.body, {
+        headers: {
+          "content-type": object.httpMetadata?.contentType || fallbackType,
+          "content-length": String(object.size),
+          "content-disposition": "inline; filename=\"" + filename + "\"",
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff"
+        }
+      });
     }
 
     if (request.method === "POST" && path === "/api/cache-upload") {
