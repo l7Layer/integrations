@@ -11,42 +11,99 @@ img{width:100%;height:100%;object-fit:cover;object-position:center;display:block
 <script>
 (() => {
  const screen=document.getElementById("screen"),empty=document.getElementById("empty");
- let context=null,initialized=false;
+ let context=null,initialized=false,renderVersion=0;
  try{if(window.parent!==window&&window.name.startsWith("paperless-slot:"))context=JSON.parse(window.name.slice("paperless-slot:".length));}catch{}
  const embedded=!!(context&&typeof context.renderId==="string"&&typeof context.regionId==="string"&&typeof context.parentOrigin==="string");
- function finish(status="ready",error){
+
+ function beginRender(){
+  document.getElementById("website-has-loaded")?.remove();
+  let loading=document.getElementById("website-has-loading-element");
+  if(!loading){
+   loading=document.createElement("div");
+   loading.id="website-has-loading-element";
+   document.body.prepend(loading);
+  }
+  document.documentElement.dataset.paperlessRenderStatus="loading";
+ }
+
+ function finish(status="ready",error,version=renderVersion){
+  if(version!==renderVersion)return;
   document.getElementById("website-has-loading-element")?.remove();
   let marker=document.getElementById("website-has-loaded");
-  if(!marker){marker=document.createElement("div");marker.id="website-has-loaded";marker.hidden=true;document.body.append(marker);}
+  if(!marker){
+   marker=document.createElement("div");
+   marker.id="website-has-loaded";
+   marker.hidden=true;
+   document.body.append(marker);
+  }
   document.documentElement.dataset.paperlessRenderStatus=status;
-  if(embedded)window.parent.postMessage({type:"PAPERLESS_RENDER_STATUS",renderId:context.renderId,regionId:context.regionId,parentOrigin:context.parentOrigin,status,error,processing:document.querySelector('meta[name="paperless:epd-optimize"]')?.content},context.parentOrigin);
+  if(embedded)window.parent.postMessage({
+   type:"PAPERLESS_RENDER_STATUS",
+   renderId:context.renderId,
+   regionId:context.regionId,
+   parentOrigin:context.parentOrigin,
+   status,
+   error,
+   processing:document.querySelector('meta[name="paperless:epd-optimize"]')?.content
+  },context.parentOrigin);
  }
+
  function payloadFromMessage(message){
   if(message?.type==="INIT"&&message.data&&typeof message.data==="object")return message.data;
   if(message?.type==="INIT"&&message.payload&&typeof message.payload==="object")return message.payload;
   if(message?.cmd==="message"&&message.data&&typeof message.data==="object")return message.data;
   return message;
  }
+
  function render(payload){
+  const version=++renderVersion;
+  beginRender();
   const content=payload?.integrationContent;
   if(!content||!content.imageUrl){
    const keys=content&&typeof content==="object"?Object.keys(content).join(", "):"none";
    empty.textContent="OpenPaper initialized NAS Photos, but no image URL was included in integrationContent. Available content fields: "+keys;
-   finish();return;
+   screen.replaceChildren(empty);
+   finish("ready",undefined,version);
+   return;
   }
-  const image=new Image();image.alt="Photo from NAS";
-  image.onload=()=>{screen.replaceChildren(image);finish();};
-  image.onerror=()=>{empty.textContent="The photo was included in the payload, but its temporary image URL could not be loaded.";finish("error","Image load failed");};
+  const image=new Image();
+  image.alt="Photo from NAS";
+  image.decoding="async";
+  image.onload=()=>{
+   if(version!==renderVersion)return;
+   screen.replaceChildren(image);
+   finish("ready",undefined,version);
+  };
+  image.onerror=()=>{
+   if(version!==renderVersion)return;
+   empty.textContent="The latest photo could not be loaded. The previous frame image may remain until a successful update.";
+   screen.replaceChildren(empty);
+   finish("error","Image load failed",version);
+  };
   image.src=content.imageUrl;
  }
+
  function accept(event){
   if(event.source!==window.parent)return;
   if(embedded&&(event.origin!==context.parentOrigin||event.data?.type!=="INIT"||event.data.renderId!==context.renderId||event.data.regionId!==context.regionId))return;
   if(!embedded&&event.data?.type!=="INIT"&&event.data?.cmd!=="message")return;
-  initialized=true;render(payloadFromMessage(event.data));
+  initialized=true;
+  render(payloadFromMessage(event.data));
  }
+
  window.addEventListener("message",accept);
- if(embedded)window.parent.postMessage({type:"PAPERLESS_RENDER_HELLO",renderId:context.renderId,regionId:context.regionId,parentOrigin:context.parentOrigin},context.parentOrigin);
- setTimeout(()=>{if(!initialized){empty.textContent="No OpenPaper render initialization message was received.";finish("error","INIT message timeout");}},10000);
+ if(embedded)window.parent.postMessage({
+  type:"PAPERLESS_RENDER_HELLO",
+  renderId:context.renderId,
+  regionId:context.regionId,
+  parentOrigin:context.parentOrigin
+ },context.parentOrigin);
+ setTimeout(()=>{
+  if(!initialized){
+   empty.textContent="No OpenPaper render initialization message was received.";
+   screen.replaceChildren(empty);
+   finish("error","INIT message timeout",renderVersion);
+  }
+ },10000);
 })();
 </script></body></html>
