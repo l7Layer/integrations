@@ -153,11 +153,24 @@ async function getConnectionStatus(env, paperId) {
   if (!connection || connection.paperId !== paperId) {
     return { connected: false, reconnectRequired: false };
   }
-  const [queue, lastDelivery, lastDeliveryError] = await Promise.all([
+  const [queue, lastDelivery, lastDeliveryError, eventKeys] = await Promise.all([
     queueRead(env),
     env.NAS_PHOTOS_KV.get("lastDelivery", "json"),
-    env.NAS_PHOTOS_KV.get("lastDeliveryError", "json")
+    env.NAS_PHOTOS_KV.get("lastDeliveryError", "json"),
+    env.NAS_PHOTOS_KV.list({ prefix: "event:", limit: 100 })
   ]);
+  const callbackEvents = (await Promise.all(
+    eventKeys.keys.map(key => env.NAS_PHOTOS_KV.get(key.name, "json"))
+  )).filter(event => event && event.connectionId === connection.connectionId)
+    .sort((a, b) => String(b.occurredAt || "").localeCompare(String(a.occurredAt || "")))
+    .slice(0, 10)
+    .map(event => ({
+      state: event.state || "unknown",
+      frameName: event.frameName || null,
+      error: event.error || null,
+      occurredAt: event.occurredAt || null,
+      requestId: event.requestId || null
+    }));
   return {
     connected: true,
     reconnectRequired: false,
@@ -167,7 +180,9 @@ async function getConnectionStatus(env, paperId) {
     queueCapacity: 4,
     lastDeliveryAt: lastDelivery?.deliveredAt || null,
     lastDeliveryFilename: lastDelivery?.filename || null,
-    lastDeliveryFailed: Boolean(lastDeliveryError?.message)
+    lastDeliveryFailed: Boolean(lastDeliveryError?.message),
+    lastDeliveryError: lastDeliveryError?.message || null,
+    callbackEvents
   };
 }
 async function exchangeGrant(grant, env) {
