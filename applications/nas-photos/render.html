@@ -73,8 +73,17 @@ img{width:100%;height:100%;object-fit:cover;object-position:center;display:block
   }
   const image=new Image();
   image.alt="Photo from NAS";
-  image.decoding="async";
-  image.onload=()=>{
+  image.onload=async()=>{
+   if(version!==renderVersion)return;
+   try{
+    if(typeof image.decode==="function")await image.decode();
+   }catch(error){
+    if(version!==renderVersion)return;
+    empty.textContent="The photo loaded but could not be decoded.";
+    screen.replaceChildren(empty);
+    finish("error","Image decode failed",version);
+    return;
+   }
    if(version!==renderVersion)return;
    screen.replaceChildren(image);
    finish("ready",undefined,version);
