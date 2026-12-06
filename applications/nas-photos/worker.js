@@ -256,6 +256,46 @@ export default {
       }
     }
 
+    if (request.method === "GET" && path === "/api/delivery-status") {
+      if (!equalSecret(bearer(request), env.UPLOAD_SECRET)) return json({ error: "Unauthorized" }, 401);
+      const connection = await getConnection(env);
+      if (!connection) return json({ error: "NAS Photos is not connected." }, 503);
+
+      try {
+        const response = await fetch(
+          API + "/integration-papers/connections/" + encodeURIComponent(connection.connectionId) + "/status",
+          {
+            headers: {
+              "authorization": "Bearer " + connection.token,
+              "accept": "application/json"
+            },
+            signal: AbortSignal.timeout(10000)
+          }
+        );
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          return json({
+            error: "PaperlessPaper delivery status could not be retrieved.",
+            upstreamStatus: response.status
+          }, 502);
+        }
+
+        const deliveries = Array.isArray(data.deliveries) ? data.deliveries.slice(0, 20).map(item => ({
+          frameName: typeof item.frameName === "string" ? item.frameName.slice(0, 128) : null,
+          state: typeof item.state === "string" ? item.state.slice(0, 64) : "unknown",
+          error: typeof item.error === "string" ? item.error.slice(0, 240) : null
+        })) : [];
+
+        return json({
+          paperState: typeof data.state === "string" ? data.state : "unknown",
+          messageId: typeof data.messageId === "string" ? data.messageId.slice(0, 128) : null,
+          deliveries
+        });
+      } catch (error) {
+        return json({ error: "PaperlessPaper delivery status request failed." }, 502);
+      }
+    }
+
     if (request.method === "GET" && path === "/api/cache-status") {
       if (!equalSecret(bearer(request), env.UPLOAD_SECRET)) return json({ error: "Unauthorized" }, 401);
       const queue = await queueRead(env);
