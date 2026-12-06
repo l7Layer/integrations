@@ -166,6 +166,7 @@ async function getConnectionStatus(env, paperId) {
     queueCount: queue.length,
     queueCapacity: 4,
     lastDeliveryAt: lastDelivery?.deliveredAt || null,
+    lastDeliveryFilename: lastDelivery?.filename || null,
     lastDeliveryFailed: Boolean(lastDeliveryError?.message)
   };
 }
