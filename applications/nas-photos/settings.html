@@ -41,6 +41,7 @@ button:disabled{opacity:.5;cursor:default}
       <strong id="queueCount" class="queue-count">— / 4</strong>
     </div>
     <div class="row"><span class="label">Last delivery</span><strong id="lastDelivery" class="value">Not yet recorded</strong></div>
+    <div class="row"><span class="label">Last photo</span><strong id="lastFilename" class="value">Not yet recorded</strong></div>
     <div class="row"><span class="label">Delivery schedule</span><strong class="value">Daily, 05:00–05:45</strong></div>
     <div id="deliveryError" class="error" role="alert" hidden></div>
   </div>
@@ -60,6 +61,7 @@ button:disabled{opacity:.5;cursor:default}
  const connectedDetails=document.getElementById("connectedDetails");
  const queueCount=document.getElementById("queueCount");
  const lastDelivery=document.getElementById("lastDelivery");
+ const lastFilename=document.getElementById("lastFilename");
  const deliveryError=document.getElementById("deliveryError");
  let hostOrigin=null,paperId=null,pendingId=null,initialized=false,refreshing=false;
 
@@ -94,6 +96,7 @@ button:disabled{opacity:.5;cursor:default}
   const capacity=Number.isFinite(data.queueCapacity)?data.queueCapacity:4;
   queueCount.textContent=count+" / "+capacity;
   lastDelivery.textContent=formatDate(data.lastDeliveryAt);
+  lastFilename.textContent=data.lastDeliveryFilename||"Not yet recorded";
   if(data.lastDeliveryFailed){
    deliveryError.textContent="The latest delivery attempt failed. The system will try again during the next delivery window.";
    deliveryError.hidden=false;
