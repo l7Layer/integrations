@@ -1,0 +1,22 @@
+name = "nas-photos"
+main = "worker.js"
+compatibility_date = "2026-11-15"
+
+[triggers]
+crons = ["*/15 3,4 * * *"]
+
+[[kv_namespaces]]
+binding = "NAS_PHOTOS_KV"
+id = "ea74cc42265f4d06bc3fd22a68fa30ab"
+
+[[r2_buckets]]
+binding = "NAS_PHOTOS_R2"
+bucket_name = "nas-photos-cache"
+
+[[durable_objects.bindings]]
+name = "PHOTO_QUEUE"
+class_name = "PhotoQueue"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PhotoQueue"]
