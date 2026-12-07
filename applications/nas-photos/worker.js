@@ -150,8 +150,8 @@ async function deliverNextPhoto(env) {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || result.message || "Content push failed (" + response.status + ")");
-    await env.NAS_PHOTOS_R2.delete(item.key);
     const completed = await queueRequest(env, "complete", { id: item.id });
+    await env.NAS_PHOTOS_R2.delete(item.key);
     await env.NAS_PHOTOS_KV.put("deliveredDate", berlinDate);
     await env.NAS_PHOTOS_KV.put("lastDelivery", JSON.stringify({
       deliveredAt: new Date().toISOString(), filename: item.filename || null,
