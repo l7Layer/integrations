@@ -314,7 +314,16 @@ export default {
 
     if (request.method === "GET" && path === "/api/cache-status") {
       if (!equalSecret(bearer(request), env.UPLOAD_SECRET)) return json({ error: "Unauthorized" }, 401);
-      const queue = await queueRead(env);
+      let queue = await queueRead(env);
+      let changed = false;
+      queue = queue.map(item => {
+        if (!item.skipToken) {
+          changed = true;
+          return { ...item, skipToken: crypto.randomUUID() };
+        }
+        return item;
+      });
+      if (changed) await env.NAS_PHOTOS_KV.put("photoQueue", JSON.stringify(queue));
       const lastDelivery = await env.NAS_PHOTOS_KV.get("lastDelivery", "json");
       return json({
         count: queue.length,
@@ -322,10 +331,27 @@ export default {
         queued: queue.map(item => ({
           id: item.id,
           filename: item.filename,
-          queuedAt: item.queuedAt
+          queuedAt: item.queuedAt,
+          skipToken: item.skipToken
         })),
         lastDelivery
       });
+    }
+
+    if (request.method === "POST" && path === "/api/cache-skip") {
+      const parsed = await readJsonLimited(request, 2 * 1024);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const skipToken = parsed.value.skipToken;
+      if (typeof skipToken !== "string" || !/^[0-9a-f-]{36}$/i.test(skipToken)) {
+        return json({ error: "Invalid skip token" }, 400);
+      }
+      const queue = await queueRead(env);
+      const index = queue.findIndex(item => item && item.skipToken === skipToken);
+      if (index < 0) return json({ error: "This photo is no longer in the active queue" }, 404);
+      const [item] = queue.splice(index, 1);
+      await env.NAS_PHOTOS_KV.put("photoQueue", JSON.stringify(queue));
+      if (typeof item.key === "string") await env.NAS_PHOTOS_R2.delete(item.key);
+      return json({ skipped: true, filename: item.filename || null, count: queue.length, capacity: 4 });
     }
 
     if (request.method === "GET" && path === "/api/cache-preview") {
@@ -370,7 +396,7 @@ export default {
       const extension = type === "image/png" ? ".png" : type === "image/webp" ? ".webp" : ".jpg";
       const key = "queue/" + id + extension;
       await env.NAS_PHOTOS_R2.put(key, bytes, { httpMetadata: { contentType: type } });
-      const updated = [...queue, { id, key, filename, queuedAt: new Date().toISOString() }];
+      const updated = [...queue, { id, key, filename, queuedAt: new Date().toISOString(), skipToken: crypto.randomUUID() }];
       await env.NAS_PHOTOS_KV.put("photoQueue", JSON.stringify(updated));
       return json({ queued: true, count: updated.length, capacity: 4, id, filename }, 201);
     }
