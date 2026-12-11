@@ -262,7 +262,10 @@ export default {
         await env.NAS_PHOTOS_KV.put("connection:" + stored.connectionId, JSON.stringify(stored));
         await env.NAS_PHOTOS_KV.put("activeConnectionId", stored.connectionId);
 
-        // Revoke every older callback token after the new connection is active.
+        // Revoke the previously active callback token directly, then clean up orphaned records.
+        if (existingConnection.connectionId && existingConnection.connectionId !== stored.connectionId) {
+          await env.NAS_PHOTOS_KV.delete("connection:" + existingConnection.connectionId);
+        }
         let cursor;
         do {
           const page = await env.NAS_PHOTOS_KV.list({ prefix: "connection:", cursor });
