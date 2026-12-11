@@ -10,7 +10,7 @@ function html(body) {
   return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" } });
 }
 function equalSecret(a, b) {
-  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b || a.length < 32 || a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
@@ -219,6 +219,12 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, x-photo-message-id", "access-control-max-age": "86400" } });
+
+    if (path.startsWith("/api/")) {
+      const clientIp = request.headers.get("cf-connecting-ip") || "unknown";
+      const rate = await env.API_RATE_LIMITER.limit({ key: clientIp });
+      if (!rate.success) return json({ error: "Too many requests. Please try again shortly." }, 429);
+    }
 
     if (request.method === "GET" && path === "/health") return json({ ok: true, service: "NAS Photos" });
     if (request.method === "GET" && path === "/config.json") return json(CONFIG);
