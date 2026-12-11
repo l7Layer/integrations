@@ -262,10 +262,17 @@ export default {
         await env.NAS_PHOTOS_KV.put("connection:" + stored.connectionId, JSON.stringify(stored));
         await env.NAS_PHOTOS_KV.put("activeConnectionId", stored.connectionId);
 
-        // Revoke the previously active callback token after the new connection is active.
-        if (existingConnection.connectionId && existingConnection.connectionId !== stored.connectionId) {
-          await env.NAS_PHOTOS_KV.delete("connection:" + existingConnection.connectionId);
-        }
+        // Revoke every older callback token after the new connection is active.
+        let cursor;
+        do {
+          const page = await env.NAS_PHOTOS_KV.list({ prefix: "connection:", cursor });
+          for (const key of page.keys) {
+            if (key.name !== "connection:" + stored.connectionId) {
+              await env.NAS_PHOTOS_KV.delete(key.name);
+            }
+          }
+          cursor = page.list_complete ? undefined : page.cursor;
+        } while (cursor);
 
         return json({ connected: true, name: stored.name });
       } catch (error) {
