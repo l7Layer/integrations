@@ -3,11 +3,16 @@ const API = "https://api.paperlesspaper.de/v1";
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, x-photo-message-id" }
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" }
   });
 }
 function html(body) {
-  return new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*" } });
+  return new Response(body, { headers: {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+    "content-security-policy": "frame-ancestors https://paperlesspaper.de https://*.paperlesspaper.de capacitor://localhost",
+    "x-content-type-options": "nosniff"
+  } });
 }
 function equalSecret(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || !a || !b || a.length < 32 || a.length !== b.length) return false;
@@ -218,8 +223,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, authorization, x-photo-message-id", "access-control-max-age": "86400" } });
-
     if (request.method === "GET" && path === "/health") return json({ ok: true, service: "NAS Photos" });
     if (request.method === "GET" && path === "/config.json") return json(CONFIG);
     if (request.method === "GET" && path === "/render.html") return html(RENDER_HTML);
@@ -437,10 +440,10 @@ export default {
           occurredAt: typeof event.occurredAt === "string" ? event.occurredAt.slice(0, 64) : new Date().toISOString()
         }), { expirationTtl: 604800 });
       }
-      return new Response(null, { status: 204 });
+      return new Response(null, { status: 204, headers: { "x-content-type-options": "nosniff" } });
     }
 
-    return new Response("Not found", { status: 404 });
+    return new Response("Not found", { status: 404, headers: { "x-content-type-options": "nosniff" } });
   }
 };
 
