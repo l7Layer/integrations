@@ -417,6 +417,8 @@ export default {
         typeof event.connectionId !== "string" || event.connectionId.length > 128 ||
         typeof event.paperId !== "string" || event.paperId.length > 128
       ) return json({ error: "Invalid callback event" }, 400);
+      const activeConnectionId = await env.NAS_PHOTOS_KV.get("activeConnectionId");
+      if (event.connectionId !== activeConnectionId) return json({ error: "Unauthorized callback" }, 401);
       const connection = await env.NAS_PHOTOS_KV.get("connection:" + event.connectionId, "json");
       if (!connection || connection.paperId !== event.paperId || !equalSecret(bearer(request), connection.callbackToken)) {
         return json({ error: "Unauthorized callback" }, 401);
