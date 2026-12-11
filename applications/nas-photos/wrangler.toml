@@ -20,3 +20,11 @@ class_name = "PhotoQueue"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PhotoQueue"]
+
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "7351901"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
