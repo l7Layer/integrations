@@ -123,6 +123,28 @@ async function queueRead(env) {
   const result = await queueRequest(env, "read");
   return result.queue;
 }
+
+async function cleanupOrphanedPhotos(env) {
+  const queue = await queueRead(env);
+  const referenced = new Set(queue.map(item => item && item.key).filter(Boolean));
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  let cursor;
+  let deleted = 0;
+
+  do {
+    const page = await env.NAS_PHOTOS_R2.list({ prefix: "queue/", cursor, limit: 1000 });
+    for (const object of page.objects) {
+      if (referenced.has(object.key)) continue;
+      const uploadedAt = object.uploaded ? new Date(object.uploaded).getTime() : 0;
+      if (uploadedAt && uploadedAt > cutoff) continue;
+      await env.NAS_PHOTOS_R2.delete(object.key);
+      deleted++;
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+
+  return { deleted };
+}
 async function deliverNextPhoto(env) {
   const connection = await getConnection(env);
   if (!connection) throw new Error("NAS Photos is not connected to a Paper");
@@ -208,6 +230,12 @@ const CONFIG = {
 
 export default {
   async scheduled(controller, env, ctx) {
+    ctx.waitUntil(cleanupOrphanedPhotos(env).catch(async error => {
+      await env.NAS_PHOTOS_KV.put("lastCleanupError", JSON.stringify({
+        at: new Date().toISOString(),
+        message: error.message || String(error)
+      }));
+    }));
     const berlin = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
     }).formatToParts(new Date());
@@ -391,7 +419,11 @@ export default {
         const result = await queueRequest(env, "enqueue", { item });
         return json({ queued: true, count: result.queue.length, capacity: 4, id, filename }, 201);
       } catch (error) {
-        await env.NAS_PHOTOS_R2.delete(key);
+        // A 4xx response means the Durable Object rejected the enqueue.
+        // Network errors and 5xx responses are ambiguous: enqueue may have succeeded.
+        if (error.status >= 400 && error.status < 500) {
+          await env.NAS_PHOTOS_R2.delete(key).catch(() => {});
+        }
         if (error.status === 409) return json({ error: "Photo cache is full", count: 4 }, 409);
         throw error;
       }
